@@ -10,6 +10,25 @@
                      #'cape-file
                      #'cape-dabbrev))))
 
+(defun my/lsp-hover-doc ()
+  "Show hover documentation on demand."
+  (interactive)
+  (if (fboundp 'lsp-ui-doc-glance)
+      (lsp-ui-doc-glance)
+    (lsp-describe-thing-at-point)))
+
+(defun my/lsp-ignore-benign-server-errors (orig &rest args)
+  "Suppress noisy rust-analyzer cancellation errors in the echo area."
+  (let ((text (ignore-errors (apply #'format args))))
+    (unless (and text
+                 (or (string-match-p
+                      "Error from the Language Server: content modified"
+                      text)
+                     (string-match-p
+                      "Error from the Language Server: server cancelled the request"
+                      text)))
+      (apply orig args))))
+
 (use-package corfu
   :init
   (global-corfu-mode 1)
@@ -17,12 +36,36 @@
   (corfu-auto t)
   (corfu-auto-prefix 1)
   (corfu-cycle t)
+  (corfu-max-width 140)
   (corfu-preview-current nil)
-  (corfu-quit-no-match 'separator))
+  (corfu-quit-no-match 'separator)
+  :config
+  (corfu-popupinfo-mode 1))
 
 (use-package cape
   :init
   (add-to-list 'completion-at-point-functions #'cape-file))
+
+(use-package copilot
+  :hook (prog-mode . copilot-mode)
+  :custom
+  (copilot-idle-delay 0.2)
+  (copilot-indent-offset-warning-disable t)
+  :bind (:map copilot-completion-map
+              ("<tab>" . copilot-accept-completion)
+              ("TAB" . copilot-accept-completion)
+              ("C-<right>" . copilot-accept-completion-by-word)
+              ("<C-right>" . copilot-accept-completion-by-word)
+              ("C-n" . copilot-next-completion)
+              ("C-p" . copilot-previous-completion))
+  :config
+  (add-to-list 'copilot-indentation-alist '(prog-mode . tab-width))
+  (defun my/copilot-ignore-cancel-log (orig level format &rest args)
+    (let ((text (apply #'format format args)))
+      (unless (and (eq level 'error)
+                   (string-match-p "inlineCompletion failed: (:+code -32800" text))
+        (apply orig level format args))))
+  (advice-add 'copilot--log :around #'my/copilot-ignore-cancel-log))
 
 (use-package yasnippet
   :init
@@ -39,12 +82,15 @@
   (setq lsp-keymap-prefix "C-c l")
   :custom
   (lsp-completion-provider :none)
+  (lsp-completion-show-detail nil)
+  (lsp-completion-show-kind nil)
   (lsp-enable-snippet t)
   (lsp-enable-symbol-highlighting t)
   (lsp-idle-delay 0.5)
+  (lsp-eldoc-enable-hover nil)
   (lsp-headerline-breadcrumb-enable t)
   (lsp-lens-enable t)
-  (lsp-enable-on-type-formatting t)
+  (lsp-enable-on-type-formatting nil)
   (lsp-enable-indentation t)
   (lsp-enable-links t)
   (lsp-enable-file-watchers t)
@@ -64,6 +110,8 @@
   (lsp-rust-analyzer-display-closing-brace-hints-min-lines 25)
   (lsp-rust-analyzer-experimental-proc-attr-macros t)
   :config
+  (advice-add 'lsp--error :around #'my/lsp-ignore-benign-server-errors)
+  (advice-add 'lsp--warn :around #'my/lsp-ignore-benign-server-errors)
   (lsp-enable-which-key-integration t)
   (define-key lsp-mode-map (kbd "C-c l a") #'lsp-execute-code-action)
   (define-key lsp-mode-map (kbd "C-c l r") #'lsp-rename)
@@ -82,11 +130,11 @@
   :hook (lsp-mode . lsp-ui-mode)
   :custom
   (lsp-ui-doc-enable t)
-  (lsp-ui-doc-show-with-cursor t)
+  (lsp-ui-doc-show-with-cursor nil)
   (lsp-ui-doc-show-with-mouse nil)
-  (lsp-ui-sideline-enable t)
-  (lsp-ui-sideline-show-hover t)
-  (lsp-ui-sideline-show-code-actions t)
+  (lsp-ui-sideline-enable nil)
+  (lsp-ui-sideline-show-hover nil)
+  (lsp-ui-sideline-show-code-actions nil)
   (lsp-ui-peek-enable t)
   (lsp-ui-imenu-enable t))
 

@@ -3,3 +3,8 @@ projects
 eln-cache
 .cache
 recentf
+.lsp-session*
+auto-save-list
+eshell
+org-persist
+transient
